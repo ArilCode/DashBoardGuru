@@ -1058,6 +1058,37 @@ function renderRekapKelas(){
 }
 
 $("btnRekapKelas").addEventListener("click",renderRekapKelas);
+async function downloadRekapKelas(){
+  const kelas=$("rkKelas").value,iso=$("rkTanggal").value;
+  if(!kelas||!iso)return toast("Pilih kelas & tanggal dulu");
+  const hasil=hitungRekapKelas(kelas,iso);
+  if(!hasil.length)return toast("Belum ada data absensi di tanggal ini");
+  const sudahLogin=!!currentEmail;
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Rekap Per Siswa");
+  const HEADER=["NO","NAMA","KELAS","STATUS","KETERANGAN","DETAIL PER MAPEL"];
+  const FILLS=["FFFFE26A","FFB4F8C8","FFFF8A65","FFD8B4FE","FFFFDA77","FFA0E7E5"];
+  const WIDTHS=[6,26,12,14,40,60];
+  const STATUS_FILL={Hadir:"FFB4F8C8",Izin:"FFFFE26A",Sakit:"FFA0E7E5",Alfa:"FFFF8A65"};
+  const bd={style:'medium',color:{argb:'FF2D1B4E'}},border={top:bd,left:bd,bottom:bd,right:bd};
+  const hRow=ws.addRow(HEADER);hRow.height=28;
+  WIDTHS.forEach((w,i)=>ws.getColumn(i+1).width=w);
+  hRow.eachCell((c,col)=>{c.fill={type:'pattern',pattern:'solid',fgColor:{argb:FILLS[col-1]}};c.font={bold:true,size:12,color:{argb:"FF2D1B4E"}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=border;});
+  hasil.forEach((r,i)=>{
+    const det=r.detail.map(d=>`${d.mapel||'-'}: ${normalStatus(d.status)}`).join(" • ");
+    const row=ws.addRow([i+1,r.nama,r.kelas,r.status,sudahLogin?(r.keterangan||"-"):"(login untuk lihat)",det]);
+    row.eachCell(c=>{c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.font={size:11,color:{argb:"FF2D1B4E"}};c.border=border;});
+    const sc=row.getCell(4),f=STATUS_FILL[r.status];
+    if(f){sc.fill={type:'pattern',pattern:'solid',fgColor:{argb:f}};sc.font={bold:true,size:11,color:{argb:"FF2D1B4E"}};}
+  });
+  const buf=await wb.xlsx.writeBuffer();
+  const blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=`rekap-siswa-${kelas.replace(/\s+/g,"-")}-${iso}.xlsx`;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1000);
+  toast("✅ Excel Rekap OK!");
+}
+$("btnDownloadRekapKelas").addEventListener("click",downloadRekapKelas);
 $("tblRekapKelas").addEventListener("click",e=>{const b=e.target.closest("[data-rkd]");if(!b)return;$("rkd"+b.dataset.rkd).classList.toggle("hidden");});
 $("rkTanggal").value=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Jakarta"});
 
