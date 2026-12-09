@@ -155,6 +155,7 @@ function bersihUI(){
   currentEmail="";setAuthUI(false);all=[];hasShown=false;selected.clear();
     renderStats([]);render();
     setAuto("db",null);
+    rekapRentangData=null;$("tblRekapRentang").innerHTML="";
 }
 function roleDari(user){const r=user?.app_metadata?.role;return ["developer","guru","visit"].includes(r)?r:"visit";}
 async function mulaiSesi(user){
@@ -1088,6 +1089,87 @@ async function downloadRekapKelas(){
   toast("✅ Excel Rekap OK!");
 }
 $("btnDownloadRekapKelas").addEventListener("click",downloadRekapKelas);
+
+/* ===== REKAP S/I/A RENTANG TANGGAL (guru & developer) ===== */
+let rekapRentangData=null;
+function isiRrMapel(){
+  const sel=$("rrMapel"),k=$("rrKelas").value;
+  sel.innerHTML='<option value="">Gabungan Semua Mapel</option>';
+  Object.keys(KONFIG_KELAS[k]?.mapel||{}).forEach(m=>{
+    const o=document.createElement("option");o.value=m;o.textContent=m;sel.appendChild(o);
+  });
+}
+function tambahHitung(o,status){
+  if(status==="Sakit")o.S++;else if(status==="Izin")o.I++;else if(status==="Alfa")o.A++;
+}
+function hitungRekapRentang(kelas,dari,sampai,mapel){
+  const rows=all.filter(x=>x.kelas===kelas&&isoOf(x)>=dari&&isoOf(x)<=sampai);
+  const per={};
+  const ambil=n=>per[n]=per[n]||{nama:n,S:0,I:0,A:0};
+  if(!mapel){
+    [...new Set(rows.map(isoOf))].sort().forEach(t=>{
+      hitungRekapKelas(kelas,t).forEach(r=>tambahHitung(ambil(r.nama),r.status));
+    });
+  }else{
+    // per mapel: 1 siswa per hari dihitung 1x (ambil data terakhir jika ada dobel)
+    const unik={};
+    rows.filter(r=>r.mapel===mapel).sort((a,b)=>(a.jam||"").localeCompare(b.jam||"")).forEach(r=>{unik[r.nama+"|"+isoOf(r)]=r;});
+    Object.values(unik).forEach(r=>tambahHitung(ambil(r.nama),normalStatus(r.status)));
+  }
+  return Object.values(per).sort((a,b)=>a.nama.localeCompare(b.nama));
+}
+async function renderRekapRentang(){
+  const tbody=$("tblRekapRentang");
+  if(!canEdit){rekapRentangData=null;return;}
+  const kelas=$("rrKelas").value,mapel=$("rrMapel").value,dari=$("rrDari").value,sampai=$("rrSampai").value;
+  rekapRentangData=null;
+  const pesan=t=>{tbody.innerHTML=`<tr><td colspan="5" style="border:0;color:#6b5b8a">${t}</td></tr>`;};
+  if(!kelas||!dari||!sampai)return pesan("Pilih kelas, tanggal awal, dan tanggal akhir dulu.");
+  if(dari>sampai)return pesan("Tanggal awal tidak boleh lebih besar dari tanggal akhir.");
+  pesan("Memuat...");
+  const hasil=hitungRekapRentang(kelas,dari,sampai,mapel);
+  // gabungkan dengan daftar seluruh siswa kelas: yang tidak punya data sama sekali tampil dengan "-"
+  if(!siswaCache){
+    try{const {data,error}=await supa.rpc("siswa_dash");if(error)throw error;siswaCache=data||[];}
+    catch(err){toast("⚠️ Daftar siswa gagal dimuat, hanya siswa yang punya data yang tampil");}
+  }
+  const ada=new Set(hasil.map(r=>r.nama.trim().toLowerCase()));
+  (siswaCache||[]).filter(x=>x.kelas===kelas).forEach(x=>{
+    if(!ada.has((x.nama||"").trim().toLowerCase()))hasil.push({nama:x.nama,S:"-",I:"-",A:"-"});
+  });
+  hasil.sort((a,b)=>a.nama.localeCompare(b.nama));
+  if(!hasil.length)return pesan("Belum ada data absensi di rentang tanggal ini.");
+  rekapRentangData={kelas,mapel,dari,sampai,hasil};
+  tbody.innerHTML=hasil.map((r,i)=>`<tr><td>${i+1}</td><td class="namaCell"><b>${escapeHtml(r.nama)}</b></td><td>${r.S}</td><td>${r.I}</td><td>${r.A}</td></tr>`).join("");
+}
+async function downloadRekapRentang(){
+  if(!canEdit)return toast("🔒 Tidak punya izin");
+  if(!rekapRentangData)return toast("Klik Tampilkan dulu baru unduh");
+  const {kelas,mapel,dari,sampai,hasil}=rekapRentangData;
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Rekap S-I-A");
+  const HEADER=["No","Nama","S (Sakit)","I (Izin)","A (Alfa)"];
+  const FILLS=["FFFFE26A","FFB4F8C8","FFA0E7E5","FFFFDA77","FFFF8A65"];
+  const WIDTHS=[6,28,12,12,12];
+  const bd={style:'medium',color:{argb:'FF2D1B4E'}},border={top:bd,left:bd,bottom:bd,right:bd};
+  const hRow=ws.addRow(HEADER);hRow.height=28;
+  WIDTHS.forEach((w,i)=>ws.getColumn(i+1).width=w);
+  hRow.eachCell((c,col)=>{c.fill={type:'pattern',pattern:'solid',fgColor:{argb:FILLS[col-1]}};c.font={bold:true,size:12,color:{argb:"FF2D1B4E"}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=border;});
+  hasil.forEach((r,i)=>{
+    const row=ws.addRow([i+1,r.nama,r.S,r.I,r.A]);
+    row.eachCell(c=>{c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.font={size:11,color:{argb:"FF2D1B4E"}};c.border=border;});
+  });
+  const buf=await wb.xlsx.writeBuffer();
+  const blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=`rekap-sia-${kelas.replace(/\s+/g,"-")}-${(mapel||"semua-mapel").replace(/[^\w]+/g,"-")}-${dari}_sd_${sampai}.xlsx`;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1000);
+  toast("✅ Excel Rekap S/I/A OK!");
+}
+$("rrKelas").addEventListener("change",()=>{isiRrMapel();rekapRentangData=null;$("tblRekapRentang").innerHTML="";});
+$("btnRekapRentang").addEventListener("click",renderRekapRentang);
+$("btnDownloadRentang").addEventListener("click",downloadRekapRentang);
+$("rrSampai").value=$("rrDari").value=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Jakarta"});
 $("tblRekapKelas").addEventListener("click",e=>{const b=e.target.closest("[data-rkd]");if(!b)return;$("rkd"+b.dataset.rkd).classList.toggle("hidden");});
 $("rkTanggal").value=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Jakarta"});
 
