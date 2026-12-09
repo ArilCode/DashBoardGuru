@@ -1065,17 +1065,16 @@ async function downloadRekapKelas(){
   if(!hasil.length)return toast("Belum ada data absensi di tanggal ini");
   const sudahLogin=!!currentEmail;
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Rekap Per Siswa");
-  const HEADER=["NO","NAMA","KELAS","STATUS","KETERANGAN","DETAIL PER MAPEL"];
-  const FILLS=["FFFFE26A","FFB4F8C8","FFFF8A65","FFD8B4FE","FFFFDA77","FFA0E7E5"];
-  const WIDTHS=[6,26,12,14,40,60];
+  const HEADER=["NO","NAMA","KELAS","STATUS","KETERANGAN"];
+  const FILLS=["FFFFE26A","FFB4F8C8","FFFF8A65","FFD8B4FE","FFFFDA77"];
+  const WIDTHS=[6,26,12,14,40];
   const STATUS_FILL={Hadir:"FFB4F8C8",Izin:"FFFFE26A",Sakit:"FFA0E7E5",Alfa:"FFFF8A65"};
   const bd={style:'medium',color:{argb:'FF2D1B4E'}},border={top:bd,left:bd,bottom:bd,right:bd};
   const hRow=ws.addRow(HEADER);hRow.height=28;
   WIDTHS.forEach((w,i)=>ws.getColumn(i+1).width=w);
   hRow.eachCell((c,col)=>{c.fill={type:'pattern',pattern:'solid',fgColor:{argb:FILLS[col-1]}};c.font={bold:true,size:12,color:{argb:"FF2D1B4E"}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=border;});
   hasil.forEach((r,i)=>{
-    const det=r.detail.map(d=>`${d.mapel||'-'}: ${normalStatus(d.status)}`).join(" • ");
-    const row=ws.addRow([i+1,r.nama,r.kelas,r.status,sudahLogin?(r.keterangan||"-"):"(login untuk lihat)",det]);
+    const row=ws.addRow([i+1,r.nama,r.kelas,r.status,sudahLogin?(r.keterangan||"-"):"(login untuk lihat)"]);
     row.eachCell(c=>{c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.font={size:11,color:{argb:"FF2D1B4E"}};c.border=border;});
     const sc=row.getCell(4),f=STATUS_FILL[r.status];
     if(f){sc.fill={type:'pattern',pattern:'solid',fgColor:{argb:f}};sc.font={bold:true,size:11,color:{argb:"FF2D1B4E"}};}
