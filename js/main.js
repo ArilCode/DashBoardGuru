@@ -271,12 +271,14 @@ function getFiltered(){
 }
 
 function tampilkanData(){
-  const f=getFiltered();hasShown=true;
+  const f=getFiltered();hasShown=true;tampilMax=BATCH_TAMPIL;
   renderStats(f);render();
   toast(`✅ Menampilkan ${f.length} data`);
 }
 
 /* ================= RENDER TABEL ================= */
+const BATCH_TAMPIL=20;            // jumlah baris yang tampil sekali, sisanya lewat tombol "Lihat lagi"
+let tampilMax=BATCH_TAMPIL;
 const opsi=(list,cur)=>{
   const l=[...list];if(cur&&cur!=="-"&&!l.includes(cur))l.unshift(cur);
   return `<option value="">-</option>`+l.map(v=>`<option ${v===cur?"selected":""}>${escapeHtml(v)}</option>`).join("");
@@ -350,14 +352,29 @@ function render(){
     $("infoFilter").textContent=`${all.length} data siap - Pilih filter lalu klik Tampilkan`;
     $("rekapArea").classList.add("hidden");
     tbody.innerHTML=`<tr><td colspan=9 style="text-align:center;border:0;color:#6b5b8a;padding:20px">🔍 Klik <b>Tampilkan</b> untuk melihat data<br><small style="font-size:10px">${all.length} data tersimpan</small></td></tr>`;
-    syncSelectUI();return;
+    renderMoreBar(0,0);syncSelectUI();return;
   }
   const d=getFiltered();
   $("infoFilter").textContent=`Menampilkan ${d.length}/${all.length} | ${$("fKelas").value||"Semua Kelas"} - ${$("fGuru").value||"Semua Guru"} - ${$("fMapel").value||"Semua Mapel"}`;
   renderRekap(d);
-  tbody.innerHTML=d.map(barisHtml).join("")||`<tr><td colspan=9 style="text-align:center;border:0;color:#6b5b8a">Tidak ada data sesuai filter</td></tr>`;
+  const tampil=d.slice(0,tampilMax);
+  tbody.innerHTML=tampil.map(barisHtml).join("")||`<tr><td colspan=9 style="text-align:center;border:0;color:#6b5b8a">Tidak ada data sesuai filter</td></tr>`;
+  renderMoreBar(tampil.length,d.length);
   syncSelectUI();
 }
+function renderMoreBar(n,total){
+  const bar=$("moreBar");
+  if(!hasShown||total<=n){bar.style.display="none";bar.innerHTML="";return;}
+  const sisa=total-n;
+  bar.style.display="flex";
+  bar.innerHTML=`<div class="hintP" style="width:100%;margin:0;text-align:center">Tampil ${n} dari ${total} data</div>
+    <button class="btn btn-black" style="flex:1" id="btnLihatLagi">⬇️ Lihat ${Math.min(BATCH_TAMPIL,sisa)} lagi</button>
+    <button class="btn btn-yellow" style="flex:1" id="btnLihatSemua">📜 Tampilkan semua (${total})</button>`;
+}
+$("moreBar").addEventListener("click",e=>{
+  if(e.target.closest("#btnLihatLagi")){tampilMax+=BATCH_TAMPIL;render();}
+  else if(e.target.closest("#btnLihatSemua")){tampilMax=Infinity;render();}
+});
 
 /* ================= MODE PILIH (CEKBOX) ================= */
 function setSelectMode(on,firstId){
