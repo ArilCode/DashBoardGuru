@@ -76,6 +76,11 @@ const KONFIG_KELAS = {
   }
 };
 
+/* kelas & jadwal dimuat dari server (tabel kelas_urut & jadwal). KONFIG_KELAS di atas = cadangan jika server belum siap. */
+let KELAS_LIST=Object.keys(KONFIG_KELAS),JADWAL_RAW=[];
+let NEXT_KELAS={};KELAS_LIST.forEach((k,i)=>NEXT_KELAS[k]=KELAS_LIST[i+1]||"LULUS");
+const NAMA_HARI={1:"Senin",2:"Selasa",3:"Rabu",4:"Kamis",5:"Jumat"};   // sekolah Senin-Jumat
+
 /* pasangan mapel-guru untuk kelas terpilih (atau semua kelas). Mapel dengan nama sama
    tapi guru berbeda antar kelas dihitung terpisah, bukan saling menimpa. */
 let MAPEL_GURU={},GURU_MAPEL={};   // mapel -> [guru]  |  guru -> [mapel]
@@ -105,6 +110,9 @@ function gearSwitchTab(tab){
   document.querySelectorAll(".tabPane").forEach(p=>p.classList.toggle("active",p.dataset.pane===tab));
   if(tab==="libur"){muatLibur();muatLiburNasional();}
   else if(tab==="reset")aturResetUI();
+  else if(tab==="siswa")muatSiswaKelola();
+  else if(tab==="kelas")renderKelasPane();
+  else if(tab==="mapel")muatMapelPane();
   else if(tab==="info"){muatInfoList();muatStatusDb();isiPesanDefault();}
   else if(tab==="login")muatLoginList();
 }
@@ -1177,6 +1185,7 @@ $("rkTanggal").value=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Jakar
 window.addEventListener("scroll",()=>{$("stickyNavbar").classList.toggle("scrolled",window.scrollY>10);});
 isiAwal();
 (async()=>{
+  await muatKonfigServer();
   let masuk=false;
   try{
     const {data}=await supa.auth.getSession();
@@ -1193,3 +1202,244 @@ isiAwal();
     selesaiBoot(masuk);
   }
 })();
+
+/* ================= KELOLA SISWA (cek nama, edit, naik kelas, tambah) ================= */
+let sData=[],sPilih=new Set();
+async function muatSiswaKelola(){
+  $("sInfo").textContent="Memuat...";
+  const {data,error}=await supa.rpc("siswa_kelola",{p_kelas:$("sKelas").value});
+  if(error){$("sInfo").textContent="";return toast("❌ "+error.message,4000);}
+  sData=data||[];
+  const ada=new Set(sData.map(x=>x.id));
+  [...sPilih].forEach(i=>{if(!ada.has(i))sPilih.delete(i);});
+  renderSiswaKelola();
+}
+function sTampil(){
+  const q=$("sCari").value.trim().toLowerCase();
+  return sData.filter(x=>!q||x.nama.toLowerCase().includes(q));
+}
+function renderSiswaKelola(){
+  const list=sTampil(),arsip=$("sKelas").value==="LULUS";
+  $("sInfo").textContent=`${list.length} siswa • ${arsip?"arsip lulus":sPilih.size+" dipilih"}`;
+  $("btnSNaik").disabled=arsip;
+  $("sList").innerHTML=list.length?list.map(x=>`<div class="item" style="display:flex;align-items:center;gap:8px;padding:8px 10px">
+    ${arsip?"":`<input type="checkbox" class="sChk" data-id="${x.id}" ${sPilih.has(x.id)?"checked":""} style="width:20px;height:20px;flex:none">`}
+    <div style="flex:1;min-width:0"><b>${escapeHtml(x.nama)}</b>${x.terikat?" 🔒":""}<br><small>${escapeHtml(x.kelas)}${x.panggilan?" • "+escapeHtml(x.panggilan):""}${arsip?"":" → "+(NEXT_KELAS[x.kelas]==="LULUS"?"Lulus":escapeHtml(NEXT_KELAS[x.kelas]||"-"))}</small></div>
+    ${arsip?"":`<button class="btn btn-black sEdit" data-id="${x.id}" style="flex:none;padding:6px 10px">✏️</button>`}
+    <button class="btn btn-red sHapus" data-id="${x.id}" style="flex:none;padding:6px 10px">🗑️</button>
+  </div>`).join(""):'<div class="hintP">Tidak ada siswa.</div>';
+}
+$("sKelas").addEventListener("change",()=>{sPilih.clear();muatSiswaKelola();});
+$("sCari").addEventListener("input",renderSiswaKelola);
+$("sList").addEventListener("change",e=>{
+  const c=e.target.closest(".sChk");if(!c)return;
+  const id=Number(c.dataset.id);c.checked?sPilih.add(id):sPilih.delete(id);
+  renderSiswaKelola();
+});
+$("btnSPilihSemua").addEventListener("click",()=>{
+  const list=sTampil(),semua=list.length&&list.every(x=>sPilih.has(x.id));
+  list.forEach(x=>semua?sPilih.delete(x.id):sPilih.add(x.id));
+  renderSiswaKelola();
+});
+$("sList").addEventListener("click",async e=>{
+  const h=e.target.closest(".sHapus");
+  if(h){
+    const s=sData.find(x=>x.id===Number(h.dataset.id));if(!s)return;
+    if(!confirm(`HAPUS siswa ini?\n\n${s.nama} (${s.kelas})\n\nNama, kartu QR, DAN seluruh riwayat absensinya ikut dihapus.\nTindakan ini TIDAK bisa dibatalkan.`))return;
+    h.disabled=true;
+    const {data,error}=await supa.rpc("hapus_siswa",{p_id:s.id});
+    if(error){h.disabled=false;return toast("❌ "+error.message,4000);}
+    toast(data.riwayat_dilewati?`🗑️ ${s.nama} dihapus • riwayat absensi TIDAK dihapus (ada siswa lain bernama sama)`:`🗑️ ${s.nama} dihapus • ${data.riwayat_dihapus} data absensi ikut dihapus`,5000);
+    sPilih.delete(s.id);siswaCache=null;muatSiswaKelola();load(true,false,true);
+    return;
+  }
+  const b=e.target.closest(".sEdit");if(!b)return;
+  const s=sData.find(x=>x.id===Number(b.dataset.id));if(!s)return;
+  const baru=prompt(`Edit NAMA LENGKAP (${s.kelas}):`,s.nama);
+  if(baru===null||baru.trim()==="")return;
+  const pg=prompt("Edit NAMA PANGGILAN (kosongkan = otomatis kata pertama nama):",s.panggilan||"");
+  if(pg===null)return;
+  const namaB=baru.trim().replace(/\s+/g," ").toUpperCase(),pgB=pg.trim().toUpperCase();
+  if(namaB===s.nama&&pgB===(s.panggilan||""))return;
+  const {error}=await supa.rpc("ubah_nama_siswa",{p_id:s.id,p_nama:namaB,p_panggilan:pgB||null});
+  if(error)return toast("❌ "+error.message,4000);
+  toast("✅ Nama diperbarui");siswaCache=null;muatSiswaKelola();
+});
+$("btnSNaik").addEventListener("click",async()=>{
+  const pilih=sData.filter(x=>sPilih.has(x.id));
+  if(!pilih.length)return toast("Centang siswa yang naik kelas dulu");
+  const hit=k=>pilih.filter(x=>x.kelas===k).length;
+  const tinggal=sData.length-pilih.length;
+  const ringkas=KELAS_LIST.filter(hit).map(k=>`• ${k} → ${NEXT_KELAS[k]==="LULUS"?"LULUS":NEXT_KELAS[k]}: ${hit(k)} siswa`).join("\n");
+  if(!confirm(`Naik kelas:\n${ringkas}\n\nTinggal kelas (tidak dicentang): ${tinggal} siswa\nSiswa lulus diarsipkan & kartu QR lamanya tidak berlaku.\n\nLanjutkan?`))return;
+  $("btnSNaik").disabled=true;
+  const {data,error}=await supa.rpc("naik_kelas",{p_ids:[...sPilih]});
+  $("btnSNaik").disabled=false;
+  if(error)return toast("❌ "+error.message,4000);
+  toast(`✅ ${data.naik} naik kelas • ${data.lulus} lulus`,4500);
+  sPilih.clear();siswaCache=null;muatSiswaKelola();
+});
+$("btnSTambah").addEventListener("click",async()=>{
+  const nama=$("sNamaBaru").value.trim(),kelas=$("sKelasBaru").value;
+  if(nama.length<2)return toast("Isi nama lengkap dulu");
+  $("btnSTambah").disabled=true;
+  const {data,error}=await supa.rpc("tambah_siswa",{p_nama:nama.toUpperCase(),p_kelas:kelas,p_panggilan:$("sPanggilanBaru").value.trim().toUpperCase()||null});
+  $("btnSTambah").disabled=false;
+  if(error)return toast("❌ "+error.message,4000);
+  $("sNamaBaru").value="";$("sPanggilanBaru").value="";
+  toast(`✅ ${data.nama} ditambahkan ke ${data.kelas} • QR siap dicetak`,4500);
+  siswaCache=null;muatSiswaKelola();
+});
+
+
+/* ================= KELAS & MAPEL DINAMIS (dari server) ================= */
+async function muatKonfigServer(){
+  try{
+    const [k,j]=await Promise.all([supa.rpc("kelas_daftar"),supa.rpc("jadwal_daftar")]);
+    if(k.error||j.error||!Array.isArray(k.data)||!k.data.length)return false;   // server belum siap => pakai cadangan
+    const kelas=k.data.map(x=>x.nama);
+    JADWAL_RAW=j.data||[];
+    const baru={};
+    kelas.forEach(n=>{baru[n]={mapel:{},jadwal:{Senin:[],Selasa:[],Rabu:[],Kamis:[],Jumat:[],Sabtu:[],Minggu:[]}};});
+    JADWAL_RAW.forEach(r=>{
+      const c=baru[r.kelas];if(!c)return;
+      if(!(r.mapel in c.mapel))c.mapel[r.mapel]=r.guru;
+      const h=NAMA_HARI[r.hari];if(h)c.jadwal[h].push(r.mapel);
+    });
+    Object.keys(KONFIG_KELAS).forEach(n=>delete KONFIG_KELAS[n]);
+    Object.assign(KONFIG_KELAS,baru);
+    KELAS_LIST=kelas;
+    NEXT_KELAS={};kelas.forEach((n,i)=>NEXT_KELAS[n]=kelas[i+1]||"LULUS");
+    isiKelasDropdowns();
+    isiAwal();
+    return true;
+  }catch(e){return false;}
+}
+function isiKelasDropdowns(){
+  const opt=(v,t)=>`<option value="${escapeHtml(v)}">${escapeHtml(t)}</option>`;
+  const set=(id,awal,akhir)=>{
+    const el=$(id);if(!el)return;const cur=el.value;
+    el.innerHTML=(awal||[]).map(a=>opt(a[0],a[1])).join("")+KELAS_LIST.map(k=>opt(k,k)).join("")+(akhir||[]).map(a=>opt(a[0],a[1])).join("");
+    if([...el.options].some(o=>o.value===cur))el.value=cur;
+  };
+  set("rKelas",[["SEMUA","Semua Kelas"]]);
+  set("sKelas",[["SEMUA","Semua Kelas"]],[["LULUS","Lulus (arsip)"]]);
+  set("sKelasBaru");set("mKelas");
+  set("fKelas",[["","Semua Kelas"]]);
+  set("rkKelas",[["","-- Pilih Kelas --"]]);
+  set("rrKelas",[["","-- Pilih Kelas --"]]);
+}
+
+/* ---------- menu Kelas: ganti nama ---------- */
+function renderKelasPane(){
+  $("kList").innerHTML=KELAS_LIST.map((k,i)=>`<div class="item" style="display:flex;align-items:center;gap:8px;padding:8px 10px">
+    <div style="flex:1;min-width:0"><b>${escapeHtml(k)}</b><br><small>Tingkat ${i+1} → ${NEXT_KELAS[k]==="LULUS"?"Lulus":escapeHtml(NEXT_KELAS[k]||"-")}</small></div>
+    <button class="btn btn-black kEdit" data-k="${escapeHtml(k)}" style="flex:none;padding:6px 10px">✏️ Ganti nama</button></div>`).join("")||'<div class="hintP">Belum ada data kelas dari server. Jalankan kelola_siswa.sql dulu.</div>';
+}
+$("kList").addEventListener("click",async e=>{
+  const b=e.target.closest(".kEdit");if(!b)return;
+  const lama=b.dataset.k;
+  const inp=prompt(`Nama baru untuk kelas ${lama}:`,lama);if(inp===null)return;
+  const nb=inp.trim().replace(/\s+/g," ").toUpperCase();
+  if(!nb||nb===lama)return;
+  if(!confirm(`Ganti nama kelas "${lama}" menjadi "${nb}"?\n\nNama kelas di data siswa, jadwal mapel, dan SEMUA riwayat absensi kelas ini ikut diganti.\n(Kalau halaman absen siswa punya daftar kelas yang ditulis manual, ubah juga di sana.)\n\nLanjutkan?`))return;
+  b.disabled=true;
+  const {data,error}=await supa.rpc("ubah_nama_kelas",{p_lama:lama,p_baru:nb});
+  b.disabled=false;
+  if(error)return toast("❌ "+error.message,4000);
+  toast(`✅ Kelas jadi ${data.baru} • ${data.siswa} siswa, ${data.jadwal} jadwal, ${data.absensi} data absensi`,5000);
+  siswaCache=null;sPilih.clear();
+  await muatKonfigServer();renderKelasPane();
+  load(true,false,true);
+});
+
+/* ---------- menu Mapel ---------- */
+let mEdit=null;   // {kelas,hari,mapel} saat mode ubah
+function muatMapelPane(){
+  if(!$("mKelas").value&&KELAS_LIST.length)isiKelasDropdowns();
+  const esc=escapeHtml;
+  const pil=(id,teks,arr)=>{$(id).innerHTML=`<option value="">${teks}</option>`+[...new Set(arr)].sort().map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");};
+  pil("mNamaPilih","— Pilih mapel yang sudah ada —",JADWAL_RAW.map(r=>r.mapel));
+  pil("mGuruPilih","— Pilih guru yang sudah ada —",JADWAL_RAW.map(r=>r.guru));
+  renderMapelList();
+}
+function mBatalEdit(){
+  mEdit=null;
+  $("mFormJudul").textContent="➕ Tambah Mapel";$("btnMSimpan").textContent="➕ Tambah Mapel";
+  $("mHariFormWrap").classList.remove("hidden");$("mEditOpsi").classList.add("hidden");$("btnMBatal").classList.add("hidden");
+  $("mNama").value="";$("mGuru").value="";$("mSemuaHari").checked=false;$("mRiwayat").checked=false;
+}
+function renderMapelList(){
+  const k=$("mKelas").value,h=Number($("mHari").value),esc=escapeHtml;
+  const rows=JADWAL_RAW.filter(r=>r.kelas===k&&(!h||r.hari===h));
+  $("mInfo").textContent=`${rows.length} mapel • ${h?NAMA_HARI[h]:"semua hari"}`;
+  let html="",last=null;
+  rows.forEach(r=>{
+    if(!h&&r.hari!==last){last=r.hari;html+=`<div class="lbl" style="margin-top:8px">${NAMA_HARI[r.hari]||"Hari "+r.hari}</div>`;}
+    const hariIni=rows.filter(x=>x.hari===r.hari),idx=hariIni.indexOf(r);
+    const a=`data-h="${r.hari}" data-m="${esc(r.mapel)}"`;
+    html+=`<div class="item" style="display:flex;align-items:center;gap:6px;padding:8px 10px">
+      <div style="flex:1;min-width:0"><b>${esc(r.mapel)}</b><br><small>${esc(r.guru)}</small></div>
+      ${h?`<button class="btn btn-black mGeser" ${a} data-d="-1" ${idx===0?"disabled":""} style="flex:none;padding:6px 9px">↑</button><button class="btn btn-black mGeser" ${a} data-d="1" ${idx===hariIni.length-1?"disabled":""} style="flex:none;padding:6px 9px">↓</button>`:""}
+      <button class="btn btn-black mEdit" ${a} style="flex:none;padding:6px 9px">✏️</button>
+      <button class="btn btn-red mHapus" ${a} style="flex:none;padding:6px 9px">🗑️</button></div>`;
+  });
+  $("mList").innerHTML=html||'<div class="hintP">Belum ada mapel.</div>';
+}
+async function mSegarkan(){await muatKonfigServer();muatMapelPane();}
+// pilihan hanya MENGISI kolom tulis (masih bisa diedit); guru tidak otomatis mengikuti mapel
+$("mNamaPilih").addEventListener("change",e=>{if(e.target.value){$("mNama").value=e.target.value;e.target.value="";}});
+$("mGuruPilih").addEventListener("change",e=>{if(e.target.value){$("mGuru").value=e.target.value;e.target.value="";}});
+$("mSemuaHari").addEventListener("change",e=>{$("mHariPindah").disabled=e.target.checked;if(e.target.checked)$("mHariPindah").value="";});
+$("mKelas").addEventListener("change",()=>{mBatalEdit();renderMapelList();});
+$("mHari").addEventListener("change",renderMapelList);
+$("mList").addEventListener("click",async e=>{
+  const k=$("mKelas").value;
+  const g=e.target.closest(".mGeser"),ed=e.target.closest(".mEdit"),hp=e.target.closest(".mHapus");
+  if(g){
+    g.disabled=true;
+    const {error}=await supa.rpc("jadwal_geser",{p_kelas:k,p_hari:Number(g.dataset.h),p_mapel:g.dataset.m,p_arah:Number(g.dataset.d)});
+    if(error)toast("❌ "+error.message,4000);
+    return mSegarkan();
+  }
+  if(ed){
+    const r=JADWAL_RAW.find(x=>x.kelas===k&&x.hari===Number(ed.dataset.h)&&x.mapel===ed.dataset.m);if(!r)return;
+    mEdit={kelas:k,hari:r.hari,mapel:r.mapel};
+    $("mFormJudul").textContent=`✏️ Ubah Mapel (${NAMA_HARI[r.hari]})`;$("btnMSimpan").textContent="💾 Simpan Perubahan";
+    $("mHariFormWrap").classList.add("hidden");$("mEditOpsi").classList.remove("hidden");$("btnMBatal").classList.remove("hidden");
+    $("mNama").value=r.mapel;$("mGuru").value=r.guru;
+    $("mHariPindah").innerHTML=`<option value="">Tetap di ${NAMA_HARI[r.hari]}</option>`+Object.entries(NAMA_HARI).filter(([n])=>Number(n)!==r.hari).map(([n,t])=>`<option value="${n}">Pindah ke ${t}</option>`).join("");
+    $("mHariPindah").disabled=false;
+    $("mNama").scrollIntoView({block:"center",behavior:"smooth"});$("mNama").focus();
+    return;
+  }
+  if(hp){
+    const m=hp.dataset.m,h=Number(hp.dataset.h);
+    if(!confirm(`Hapus mapel ini?\n\n${m}\nKelas ${k} • ${NAMA_HARI[h]}\n\nRiwayat absensi lama tidak ikut terhapus.`))return;
+    hp.disabled=true;
+    const {error}=await supa.rpc("jadwal_hapus",{p_kelas:k,p_hari:h,p_mapel:m});
+    if(error){hp.disabled=false;return toast("❌ "+error.message,4000);}
+    if(mEdit&&mEdit.hari===h&&mEdit.mapel===m)mBatalEdit();
+    toast("🗑️ Mapel dihapus");return mSegarkan();
+  }
+});
+$("btnMBatal").addEventListener("click",mBatalEdit);
+$("btnMSimpan").addEventListener("click",async()=>{
+  const k=$("mKelas").value,mp=$("mNama").value.trim().replace(/\s+/g," "),gr=$("mGuru").value.trim().replace(/\s+/g," ");
+  if(!k)return toast("Pilih kelas dulu");
+  if(!mp||!gr)return toast("Isi nama mapel dan nama guru");
+  $("btnMSimpan").disabled=true;
+  let res;
+  if(mEdit){
+    res=await supa.rpc("jadwal_ubah",{p_kelas:mEdit.kelas,p_hari:mEdit.hari,p_mapel_lama:mEdit.mapel,p_mapel_baru:mp,p_guru_baru:gr,p_semua_hari:$("mSemuaHari").checked,p_riwayat:$("mRiwayat").checked,p_hari_baru:$("mHariPindah").value?Number($("mHariPindah").value):null});
+  }else{
+    const hv=$("mHariForm").value;
+    res=await supa.rpc("jadwal_tambah",{p_kelas:k,p_hari:hv==="ALL"?[1,2,3,4,5]:[Number(hv)],p_mapel:mp,p_guru:gr});
+  }
+  $("btnMSimpan").disabled=false;
+  if(res.error)return toast("❌ "+res.error.message,4000);
+  const riwayat=mEdit&&$("mRiwayat").checked;
+  toast(mEdit?`✅ Mapel diperbarui (${res.data} hari)`:`✅ Mapel ditambahkan (${res.data} hari)`);
+  mBatalEdit();await mSegarkan();
+  if(riwayat)load(true,false,true);
+});

@@ -100,6 +100,9 @@
       <button class="gTab" data-tab="alfa">⏰ Jadwal</button>
       <button class="gTab" data-tab="libur">🏖️ Libur</button>
       <button class="gTab" data-tab="reset">🔄 Reset QR</button>
+      <button class="gTab" data-tab="siswa">👥 Siswa</button>
+      <button class="gTab" data-tab="kelas">🏫 Kelas</button>
+      <button class="gTab" data-tab="mapel">📚 Mapel</button>
       <button class="gTab onlyDev hidden" data-tab="info">📢 Info Server</button>
       <button class="gTab onlyDev hidden" data-tab="login">🕵️ Login</button>
     </div>
@@ -167,6 +170,64 @@
         </div>
         <hr style="border:0;border-top:2px dashed #e9e5f5;margin:14px 0">
         <a class="btn btn-yellow" style="width:100%;display:block;text-align:center;text-decoration:none" href="./html/cetak.html">🖨️ Cetak Kartu QR Siswa</a>
+      </div>
+
+      <div class="tabPane" data-pane="siswa">
+        <p class="hintP">Cek nama, edit nama, hapus siswa (keluar/pindah), naik kelas, dan tambah siswa. Centang siswa yang naik; yang tidak dicentang berarti tinggal kelas.</p>
+        <label class="lbl">Kelas</label>
+        <select id="sKelas" class="fInput"><option value="SEMUA">Semua Kelas</option><option value="X E">X E</option><option value="XI F">XI F</option><option value="XII MIPA">XII MIPA</option><option value="LULUS">Lulus (arsip)</option></select>
+        <input id="sCari" class="fInput" placeholder="🔍 Cari nama..." style="margin-top:8px">
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn btn-black" style="flex:1" id="btnSPilihSemua">☑️ Pilih semua</button>
+          <button class="btn btn-yellow" style="flex:1" id="btnSNaik">⬆️ Naik Kelas</button>
+        </div>
+        <div id="sInfo" class="hintP" style="margin:8px 0 4px">Memuat...</div>
+        <div id="sList"></div>
+        <hr style="border:0;border-top:2px dashed #e9e5f5;margin:14px 0">
+        <b>➕ Tambah Siswa</b>
+        <p class="hintP">Siswa baru atau pindahan bisa ditambahkan ke kelas mana saja. QR dibuat otomatis. Nama & panggilan otomatis disimpan huruf besar.</p>
+        <label class="lbl">Nama lengkap</label>
+        <input id="sNamaBaru" class="fInput" placeholder="contoh: AHMAD FAUZI" style="text-transform:uppercase">
+        <label class="lbl">Kelas</label>
+        <select id="sKelasBaru" class="fInput"><option value="X E">X E</option><option value="XI F">XI F</option><option value="XII MIPA">XII MIPA</option></select>
+        <label class="lbl">Nama panggilan (opsional)</label>
+        <input id="sPanggilanBaru" class="fInput" placeholder="kosongkan = kata pertama nama" style="text-transform:uppercase">
+        <button class="btn btn-yellow" style="width:100%;margin-top:8px" id="btnSTambah">➕ Tambah Siswa</button>
+      </div>
+
+      <div class="tabPane" data-pane="kelas">
+        <p class="hintP">Ganti nama kelas kalau nama kelasnya berubah. Nama baru otomatis dipakai di data siswa, jadwal mapel, dan semua riwayat absensi kelas itu. Urutan di bawah menentukan tujuan naik kelas.</p>
+        <div id="kList"><div class="hintP">Memuat...</div></div>
+      </div>
+
+      <div class="tabPane" data-pane="mapel">
+        <p class="hintP">Atur mapel per kelas dan per hari (Senin–Jumat): tambah, ubah mapel/guru, hapus, dan atur urutannya. Urutan dipakai untuk status gabungan di rekap.</p>
+        <label class="lbl">Kelas</label>
+        <select id="mKelas" class="fInput"></select>
+        <label class="lbl">Hari</label>
+        <select id="mHari" class="fInput"><option value="0">Semua Hari</option><option value="1">Senin</option><option value="2">Selasa</option><option value="3">Rabu</option><option value="4">Kamis</option><option value="5">Jumat</option></select>
+        <div id="mInfo" class="hintP" style="margin:8px 0 4px"></div>
+        <div id="mList"></div>
+        <hr style="border:0;border-top:2px dashed #e9e5f5;margin:14px 0">
+        <b id="mFormJudul">➕ Tambah Mapel</b>
+        <label class="lbl">Nama mapel</label>
+        <select id="mNamaPilih" class="fInput"><option value="">— Pilih mapel yang sudah ada —</option></select>
+        <input id="mNama" class="fInput" placeholder="atau tulis nama mapel" style="margin-top:6px">
+        <label class="lbl">Nama guru</label>
+        <select id="mGuruPilih" class="fInput"><option value="">— Pilih guru yang sudah ada —</option></select>
+        <input id="mGuru" class="fInput" placeholder="atau tulis nama guru" style="margin-top:6px">
+        <div id="mHariFormWrap">
+          <label class="lbl">Tambah di hari</label>
+          <select id="mHariForm" class="fInput"><option value="ALL">Semua hari (Senin–Jumat)</option><option value="1">Senin</option><option value="2">Selasa</option><option value="3">Rabu</option><option value="4">Kamis</option><option value="5">Jumat</option></select>
+        </div>
+        <div id="mEditOpsi" class="hidden">
+          <label class="lbl">Hari</label>
+          <select id="mHariPindah" class="fInput"></select>
+          <label class="rowSw" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="mSemuaHari" style="width:20px;height:20px"> <span>Terapkan perubahan di semua hari kelas ini</span></label>
+          <label class="rowSw" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="mRiwayat" style="width:20px;height:20px"> <span>Ubah juga nama mapel di riwayat absensi lama (untuk koreksi tulisan)</span></label>
+        </div>
+        <button class="btn btn-yellow" style="width:100%;margin-top:8px" id="btnMSimpan">➕ Tambah Mapel</button>
+        <button class="btn btn-black hidden" style="width:100%;margin-top:8px" id="btnMBatal">Batal ubah</button>
       </div>
 
       <div class="tabPane" data-pane="info">

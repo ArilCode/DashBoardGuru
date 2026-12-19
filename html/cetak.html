@@ -108,6 +108,12 @@ function pesan(teks,ok){$("msg").style.color=ok?"#166534":"#b91c1c";$("msg").tex
   });
 })();
 
+function isiKelasCetak(){
+  const cur=$("fKelas").value,ks=[...new Set(data.map(s=>s.kelas))];
+  $("fKelas").innerHTML='<option value="">Semua Kelas</option>';
+  ks.forEach(k=>{const o=document.createElement("option");o.textContent=k;$("fKelas").appendChild(o);});
+  if(ks.includes(cur))$("fKelas").value=cur;
+}
 function isiNama(){
   const k=$("fKelas").value;
   $("fNama").innerHTML='<option value="">Semua nama</option>';
@@ -169,7 +175,7 @@ $("muat").addEventListener("click",async()=>{
     if(!Array.isArray(j))throw new Error("format data salah");
     data=j;
     pesan(`✅ ${data.length} siswa dimuat`,true);
-    isiNama();render();
+    isiKelasCetak();isiNama();render();
   }catch(e){
     pesan("❌ "+e.message,false);
     $("grid").innerHTML="";

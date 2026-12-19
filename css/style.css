@@ -251,3 +251,9 @@ input[type="date"].fInput{min-width:0;width:100%;box-sizing:border-box}
 
 html.gearOpen #botWrap{display:none!important}
 html.botOpen .gearFab{display:none!important}
+/* FIX: baris tab & header pengaturan jangan ikut mengecil saat isi tab panjang (mis. menu Libur) */
+.gearHead,.gearTabs{flex-shrink:0}
+.gearTabs{min-height:max-content;align-items:center}
+.gearBody{flex:1 1 auto;min-height:0}
+.gearBox{max-height:88vh;max-height:88dvh}
+@media(min-width:700px){.gearBox{max-height:85vh;max-height:85dvh}}

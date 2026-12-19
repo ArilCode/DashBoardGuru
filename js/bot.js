@@ -30,10 +30,30 @@
     },600+Math.random()*900);
   });
 
+  // panel otomatis buka ke bawah kalau ruang di atas bubble tidak cukup (dan ke kanan kalau mentok kiri)
+  function posisiPanel(){
+    if(panel.style.display==="none")return;
+    const GAP=12,UKURAN=68,TINGGI=360;
+    panel.style.height=TINGGI+"px";
+    const r=wrap.getBoundingClientRect();
+    const ruangAtas=r.top-GAP,ruangBawah=window.innerHeight-r.bottom-GAP;
+    const kebawah=ruangAtas<TINGGI&&ruangBawah>ruangAtas;
+    const ruang=Math.max(160,Math.min(TINGGI,kebawah?ruangBawah:ruangAtas));
+    panel.style.height=ruang+"px";
+    panel.style.top=kebawah?UKURAN+"px":"auto";
+    panel.style.bottom=kebawah?"auto":UKURAN+"px";
+    const lebar=panel.offsetWidth;
+    const kekanan=r.right-lebar<4;
+    panel.style.left=kekanan?"0":"auto";
+    panel.style.right=kekanan?"auto":"0";
+  }
+  window.addEventListener("resize",posisiPanel);
+
   let dibukaDulu=false;
   function setOpen(open){
     panel.style.display=open?"flex":"none";
     document.documentElement.classList.toggle("botOpen",open);
+    if(open)posisiPanel();
     if(open&&!dibukaDulu){dibukaDulu=true;tambahPesan(SAPA,"bot");}
   }
   bubble.addEventListener("click",()=>{
@@ -64,7 +84,7 @@
     function gerak(e){const t=e.touches?e.touches[0]:e;const dx=t.clientX-sx,dy=t.clientY-sy;
       if(Math.abs(dx)>4||Math.abs(dy)>4)moved=true; if(!moved)return; e.preventDefault();
       let nl=ox+dx,nt=oy+dy; nl=Math.max(4,Math.min(window.innerWidth-60,nl)); nt=Math.max(4,Math.min(window.innerHeight-60,nt));
-      wrap.style.left=nl+"px";wrap.style.top=nt+"px";wrap.style.right="auto";wrap.style.bottom="auto";}
+      wrap.style.left=nl+"px";wrap.style.top=nt+"px";wrap.style.right="auto";wrap.style.bottom="auto";posisiPanel();}
     function selesai(){document.removeEventListener("mousemove",gerak);document.removeEventListener("mouseup",selesai);
       document.removeEventListener("touchmove",gerak);document.removeEventListener("touchend",selesai);
       if(moved){bubble.dataset.drag="1";const r=wrap.getBoundingClientRect();try{localStorage.setItem(KEY_POS,JSON.stringify({l:r.left,t:r.top}));}catch(e){}}}
